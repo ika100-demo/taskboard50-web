@@ -27,6 +27,11 @@ function fill(title: string, date = "") {
   if (date) fireEvent.change(dateInput(), { target: { value: date } });
 }
 
+/** Each row's text without its due-date text: the exact title, so "AB" or "Task B" does not pass for "B". */
+function rowTitles(items: HTMLElement[], dates: string[]): string[] {
+  return items.map((item, i) => (item.textContent ?? "").replace(dates[i], "").trim());
+}
+
 function submit() {
   fireEvent.click(screen.getByRole("button", { name: "Add task" }));
 }
@@ -37,12 +42,10 @@ describe("TaskBoard list", () => {
     const list = within(screen.getByRole("region", { name: "Your tasks" })).getByRole("list");
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent("A");
+    expect(rowTitles(items, ["2027-01-15", "No due date", "No due date"])).toEqual(["A", "B", "C"]);
     expect(items[0]).toHaveTextContent("2027-01-15");
     expect(items[0].querySelector("time")).toHaveAttribute("datetime", "2027-01-15");
-    expect(items[1]).toHaveTextContent("B");
     expect(items[1]).toHaveTextContent("No due date");
-    expect(items[2]).toHaveTextContent("C");
     expect(items[2]).toHaveTextContent("No due date");
     expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
   });
@@ -73,9 +76,10 @@ describe("TaskBoard list", () => {
 
 describe("TaskBoard adding", () => {
   it("AC-001.3 sends the typed title and date, appends the task, clears both fields and refocuses Title", async () => {
-    const save = vi.fn(async (input: TaskInput): Promise<SaveResult> => ({
+    // The API assigns the id and may normalise the title: the board shows what comes back, not what was typed.
+    const save = vi.fn(async (): Promise<SaveResult> => ({
       ok: true,
-      task: { id: 4, title: input.title, due_date: input.due_date },
+      task: { id: 42, title: "Buy milk (saved)", due_date: "2027-02-01" },
     }));
     render(<TaskBoard initialTasks={tasks} save={save} />);
     fill("Buy milk", "2027-02-01");
@@ -85,8 +89,9 @@ describe("TaskBoard adding", () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({ title: "Buy milk", due_date: "2027-02-01" });
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items[3]).toHaveTextContent("Buy milk");
+    expect(rowTitles(items.slice(3), ["2027-02-01"])).toEqual(["Buy milk (saved)"]);
     expect(items[3]).toHaveTextContent("2027-02-01");
+    expect(screen.queryByText("Buy milk")).not.toBeInTheDocument();
     await waitFor(() => expect(titleInput()).toHaveValue(""));
     expect(dateInput()).toHaveValue("");
     await waitFor(() => expect(titleInput()).toHaveFocus());
@@ -119,7 +124,7 @@ describe("TaskBoard adding", () => {
     expect(await screen.findByRole("button", { name: "Add task" })).toBeEnabled();
   });
 
-  it("AC-001.3 keeps the load-failure text above a task added after a failed load", async () => {
+  it("AC-001.6 keeps the load-failure text above a task added after a failed load", async () => {
     const save = vi.fn(async (): Promise<SaveResult> => ({
       ok: true,
       task: { id: 9, title: "Buy milk", due_date: null },
@@ -128,7 +133,8 @@ describe("TaskBoard adding", () => {
     fill("Buy milk");
     submit();
     expect(await screen.findByRole("listitem")).toHaveTextContent("Buy milk");
-    expect(screen.getByText("Tasks could not be loaded. Try again later.")).toBeInTheDocument();
+    const failure = screen.getByText("Tasks could not be loaded. Try again later.");
+    expect(failure.compareDocumentPosition(screen.getByRole("list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

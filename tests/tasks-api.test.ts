@@ -35,6 +35,7 @@ function controllableTimeout() {
   const spy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
   return {
     spy,
+    signal: controller.signal,
     fire: () => controller.abort(new DOMException("The operation timed out.", "TimeoutError")),
   };
 }
@@ -100,7 +101,7 @@ describe("listTasks", () => {
     await expect(result).resolves.toEqual({ ok: false });
     expect(timeout.spy).toHaveBeenCalledWith(5000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.signal);
   });
 });
 
@@ -196,6 +197,7 @@ describe("createTask", () => {
     await expect(result).resolves.toEqual({ ok: false, fieldErrors: {}, formError: MESSAGES.saveFailed });
     expect(timeout.spy).toHaveBeenCalledWith(5000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.signal);
   });
 
   it("AC-001.7 never logs the title", async () => {

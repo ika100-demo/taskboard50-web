@@ -42,11 +42,9 @@ describe("start page", () => {
     expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
     expect(screen.getByRole("heading", { level: 1, name: "Tasks" })).toBeInTheDocument();
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items.map((i) => i.textContent)).toEqual([
-      expect.stringContaining("A"),
-      expect.stringContaining("B"),
-      expect.stringContaining("C"),
-    ]);
+    // The row's text without its due-date text is the exact title ("AB" or "Task B" must not pass).
+    const dates = ["2027-01-15", "No due date", "No due date"];
+    expect(items.map((item, i) => (item.textContent ?? "").replace(dates[i], "").trim())).toEqual(["A", "B", "C"]);
     expect(items[0]).toHaveTextContent("2027-01-15");
     expect(items[1]).toHaveTextContent("No due date");
     expect(items[2]).toHaveTextContent("No due date");
@@ -74,15 +72,12 @@ describe("start page", () => {
     expect(screen.getByLabelText("Title")).toBeInTheDocument();
   });
 
-  it("AC-001.6 loads with the failure text when GET /tasks answers 503 or any non-200", async () => {
-    for (const status of [503, 500, 404]) {
-      fetchMock.mockResolvedValueOnce(json(status, { detail: "Tasks are temporarily unavailable. Try again later." }));
-      await renderPage();
-      expect(screen.getByText("Tasks could not be loaded. Try again later.")).toBeInTheDocument();
-      expect(screen.getByLabelText("Title")).toBeInTheDocument();
-      expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
-      document.body.innerHTML = "";
-    }
+  it.each([503, 500, 404])("AC-001.6 loads with the failure text when GET /tasks answers %i", async (status) => {
+    fetchMock.mockResolvedValueOnce(json(status, { detail: "Tasks are temporarily unavailable. Try again later." }));
+    await renderPage();
+    expect(screen.getByText("Tasks could not be loaded. Try again later.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toBeInTheDocument();
+    expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
   });
 
   it("AC-001.6 loads with the failure text when API_URL is not set", async () => {
